@@ -1,19 +1,36 @@
+import Constants from 'expo-constants';
+
+/* DB related imports */
 import { drizzle } from 'drizzle-orm/expo-sqlite';
-import { desc } from 'drizzle-orm';
 import { useSQLiteContext } from 'expo-sqlite';
 import { use, createContext, type PropsWithChildren, useState } from 'react';
-
 import * as schema from '@/db/schema';
-import useMockService from './MockService';
+
+/* Teller service imports */
+import { GlobalContextReducers, IGoalService, ITellerService, ITransactionService, IUserService } from '@/types/services';
+import MockTellerService from './teller/MockTellerService';
+import TellerService from './teller/TellerService';
+
+
+import UserService from './user/UserService';
+import MockUserService from './user/MockUserService';
+import GoalService from './goal/GoalService';
+import MockGoalService from './goal/MockGoalService';
+import TransactionService from './transaction/TransactionService';
+import MockTransactionService from './transaction/MockTransactionService';
 
 export type GlobalContextType = {
     dataStore: any;
     user?: GlobalUser | undefined;
     loading: boolean;
     loadUserError: boolean;
-    fetchUserFromDatabase: (mocking?:boolean) => void;
-    updateUserState: (user: GlobalUser | undefined) => void;
-    updateLoadingState: (loading: boolean) => void;
+    authState: AuthState;
+    setAuthState: (state:AuthState) => void;
+    setLoading: (state:boolean) => void;
+    getTellerService: () => ITellerService;
+    getUserService: () => IUserService;
+    getGoalService: () => IGoalService;
+    getTransactionService: () => ITransactionService;
 };
 
 export interface GlobalUserTransaction extends schema.Transaction {
@@ -23,11 +40,13 @@ export interface GlobalUserTransaction extends schema.Transaction {
 export type GlobalUser = {
     id: number;
     nickname: string;
-    goals: schema.Goal[];
-    connections: schema.Connection[];
-    accounts: schema.Account[];
-    transactions: GlobalUserTransaction[];
+    goals: schema.Goal[] | undefined;
+    connections: schema.Connection[] | undefined;
+    accounts: schema.Account[] | undefined;
+    transactions: GlobalUserTransaction[] | undefined;
 }
+
+export type AuthState = 'LOADING' | 'UNAUTHENTICATED' | 'AUTHENTICATED';
 
 const GlobalContext = createContext<GlobalContextType | null>(null);
 
@@ -42,73 +61,86 @@ export const useGlobalContext = () => {
 
 export function GlobalContextProvider({ children }: PropsWithChildren) {
 
-    const {fetchMockUser} = useMockService();
-
-    const [loading, setLoading] = useState<boolean>(true);
-    const [loadUserError, setLoadUserError] = useState<boolean>(false);
-    const [user, setUser] = useState<GlobalUser | undefined>();
-
     const db = useSQLiteContext();
     const dataStore = drizzle(db, { schema });
+    const mocking = Constants?.expoConfig?.extra?.ENABLE_MOCKS || false;
 
+    const [loading, setLoading] = useState<boolean>(true);
     const updateLoadingState = (loading: boolean) => {
         setLoading(loading);
     }
 
-    const updateUserState = (updatedUser: GlobalUser | undefined) => {
-        setUser(updatedUser);
+    const [loadUserError, setLoadUserError] = useState<boolean>(false);
+    const updateLoadUserError = (error: boolean) => {
+        setLoadUserError(error);
     }
 
-    const fetchUserFromDatabase = async (mocking?: boolean) => {
-        try {
-            setLoadUserError(false);
-            setLoading(true);
+    const [user, setUser] = useState<GlobalUser>();
+    const updateUserState = (updatedUser: GlobalUser | undefined) => {
+        setUser(updatedUser);
+    } 
 
+    const [authState, setAuthState] = useState<AuthState>('LOADING');
+    const updateAuthState = (state:AuthState) => {
+        setAuthState(state);
+    }
+    
+    const reducers: GlobalContextReducers = {
+        updateUserState,
+        updateLoadUserError,
+        updateLoadingState,
+        updateAuthState
+    };
+
+    let userService: IUserService | undefined;
+    const getUserService = (): IUserService => {
+        if (userService === undefined) {
             if (mocking) {
-                setUser(fetchMockUser());
+                userService = MockUserService(reducers);
             } else {
-                const appUser = dataStore.query.user.findFirst();
-                const connections = dataStore.query.connections.findMany();
-                const accounts = dataStore.query.accounts.findMany();
-                const goals = dataStore.query.goals.findMany();
-                const transactions = dataStore.select().from(schema.transactions).orderBy(desc(schema.transactions.date));
-                const transactionsGoalsJunction = dataStore.query.transactionGoalJunction.findMany();
-
-                const [persistedUser, persistedConnections, persistedAccounts, persistedGoals, persistedTransactions, persistedTransactionsGoalsJunction]
-                    = await Promise.all([appUser, connections, accounts, goals, transactions, transactionsGoalsJunction]);
-
-                console.log("Transaction Goal Junctions:", persistedTransactionsGoalsJunction);
-                const globalUserTransactions:GlobalUserTransaction[] = persistedTransactions.map((t) => {
-                    
-                    let goals: number[] = [];
-                    persistedTransactionsGoalsJunction.forEach((tg) => {
-                        if(tg.transactionId === t.id) goals.push(tg.goalId);
-                    })
-                    
-                    return {
-                        ...t,
-                        trackedGoals: goals
-                    }
-                })
-                
-                
-
-                if (persistedUser) {
-                    setUser({
-                        id: persistedUser.id,
-                        nickname: persistedUser.nickname,
-                        goals: persistedGoals ?? [],
-                        connections: persistedConnections ?? [],
-                        accounts: persistedAccounts ?? [],
-                        transactions: globalUserTransactions ?? []
-                    });
-                }
+                userService = UserService(dataStore, reducers);
             }
-        } catch (e) {
-            setLoadUserError(true);
-        } finally {
-            setLoading(false);
         }
+
+        return userService;
+    }
+
+    let tellerService: ITellerService | undefined;
+
+    const getTellerService = (): ITellerService => {
+        if (tellerService === undefined) {
+            if (mocking) {
+                tellerService = MockTellerService(reducers, user);
+            } else {
+                tellerService = TellerService(dataStore, reducers, user);
+            }
+        }
+        return tellerService;
+    }
+
+    let goalService: IGoalService | undefined;
+    const getGoalService = (): IGoalService => {
+        if(goalService === undefined){
+            if(mocking){
+                goalService = MockGoalService(reducers, user);
+            } else {
+                goalService = GoalService(dataStore, reducers, user);
+            }
+        }
+        return goalService;
+    }
+
+    let transactionService: ITransactionService | undefined;
+    const getTransactionService = ():ITransactionService => {
+        if(transactionService === undefined){
+            if(mocking){
+                transactionService = MockTransactionService(reducers, user);
+            } else {
+                transactionService = TransactionService(dataStore, reducers, user);
+            }
+        }
+
+        return transactionService;
     }
 
     return (
@@ -118,9 +150,13 @@ export function GlobalContextProvider({ children }: PropsWithChildren) {
                 user,
                 loading,
                 loadUserError,
-                fetchUserFromDatabase,
-                updateUserState,
-                updateLoadingState
+                authState,
+                setLoading,
+                setAuthState,
+                getUserService,
+                getTellerService,
+                getGoalService,
+                getTransactionService
             }}
         >
             {children}

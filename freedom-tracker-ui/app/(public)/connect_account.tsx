@@ -1,34 +1,30 @@
 import { useGlobalContext } from "@/services/GlobalContext";
-import useTeller from "@/services/TellerService";
 import { useEffect, useRef, useState } from "react";
 import { View, Text, ActivityIndicator, FlatList, TouchableOpacity } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { WebView, WebViewMessageEvent } from "react-native-webview";
 
-import * as schema from "@/db/schema";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter, Href } from "expo-router";
 import { TellerAccountResponse, TellerConnectResponse } from "@/types/teller";
-import Constants from "expo-constants";
-import useMockService from "@/services/MockService";
+
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const ConnectAccount = () => {
     const server = process.env.EXPO_PUBLIC_SERVER_URI || '';
-    const mocking = Constants?.expoConfig?.extra?.ENABLE_MOCKS || false;
+
+    const { redirect } = useLocalSearchParams<{ redirect: string }>();
+    const { setLoading, getTellerService } = useGlobalContext();
+    const { fetchAccountsByAccessToken, getDefaultEnrollmentData, mapEnrollmentDataForCallback } = getTellerService();
 
     const webViewRef = useRef<WebView>(null);
 
     const router = useRouter();
 
-    const {getMockTellerConnectResponse, getMockTellerAccounts} = useMockService();
-
-    const [enrollmentData, setEnrollmentData] = useState<TellerConnectResponse | undefined>(() => {
-        if(mocking) return getMockTellerConnectResponse();
-    });
+    const [enrollmentData, setEnrollmentData] = useState<TellerConnectResponse | undefined>(() => getDefaultEnrollmentData());
     const [loadingConnectedAccounts, setLoadingConnectedAccounts] = useState<boolean>(true);
     const [accounts, setAccounts] = useState<TellerAccountResponse[]>([]);
 
-    const { redirect } = useLocalSearchParams();
-    const { fetchAccountsByAccessToken } = useTeller();
+
 
     type ConnectWebViewCallback = {
         data: TellerConnectResponse,
@@ -47,31 +43,32 @@ const ConnectAccount = () => {
             getAccounts();
         }
     }, [enrollmentData])
- 
+
     const getAccounts = async () => {
-        let connectedAccounts;
-        if(mocking){
-            connectedAccounts = getMockTellerAccounts();
-        } else {
-            connectedAccounts = await fetchAccountsByAccessToken(enrollmentData?.accessToken || '');
-        }
+        const connectedAccounts = await fetchAccountsByAccessToken(enrollmentData?.accessToken || '');
         setAccounts(connectedAccounts);
         setLoadingConnectedAccounts(false);
     }
 
-    const selectAccount = (account: TellerAccountResponse) => {
-        const callback = JSON.stringify({
-            enrollment: enrollmentData,
+    const selectAccount = async (account: TellerAccountResponse) => {
+        let enrollment;
+        if(enrollmentData){
+            enrollment = mapEnrollmentDataForCallback(enrollmentData, account);
+        }
+
+        const accountData = JSON.stringify({
+            enrollment,
             account
         });
+        await AsyncStorage.setItem(
+            'pendingAccountInfo', accountData
+        )
         setEnrollmentData(undefined);
         setAccounts([]);
         setLoadingConnectedAccounts(true);
-        router.push({
-            pathname: redirect,
-            params: { callback }
-        })
-    } 
+        setLoading(true);
+        router.replace(redirect as Href)
+    }
 
     const renderTitle = () => {
         if (redirect && redirect === "/setup") {
@@ -79,7 +76,7 @@ const ConnectAccount = () => {
         } else {
             return "Select account to link:"
         }
-    } 
+    }
 
     return (
         <SafeAreaProvider>
