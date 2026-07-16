@@ -8,6 +8,8 @@ import { SplashScreenController } from "@/components/SplashScreenController";
 import { resetDB } from "@/db/resetdb";
 import { isFeatureEnabled } from "@/services/utils";
 import { useEffect, useMemo } from "react";
+import { SafeAreaProvider } from "react-native-safe-area-context";
+import { ThemeProvider } from "@/design-system/theme/ThemeProvider";
 
 const DATABASE_NAME = 'freedom_db';
 
@@ -34,10 +36,14 @@ export default function RootLayout() {
             databaseName={DATABASE_NAME}
             options={{ useNewConnection: false }}
         >
-            <GlobalContextProvider>
-                <SplashScreenController />
-                <Slot />
-            </GlobalContextProvider>
+            <SafeAreaProvider>
+                <ThemeProvider>
+                    <GlobalContextProvider>
+                        <SplashScreenController />
+                        <Slot />
+                    </GlobalContextProvider>
+                </ThemeProvider>
+            </SafeAreaProvider>
         </SQLiteProvider>
     )
 }

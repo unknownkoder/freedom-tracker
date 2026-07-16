@@ -9,14 +9,36 @@ import { ConnectAccountCallback, TellerAccountResponse, TellerConnectResponse } 
 import { SetupScreenGoalCard } from '@/components/Goals/SetupScreenGoalCard';
 import { GoalSetup } from '@/types/goals';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Box, Screen } from '@/design-system/layout';
+import { H1, H2, H3, H4, H5, H6, P, Link } from '@/design-system/components/Text';
 
 const SetupSplash = () => {
+    return (
+        <Screen>
+            <H1>Hello h1 text component</H1>
+            <H2>Hello h2 text component</H2>
+            <H3>Hello h3 text component</H3>
+            <H4>Hello h4 text component</H4>
+            <H5>Hello h5 text component</H5>
+            <H6>Hello h6 text component</H6>
+            <P>Hello p text component</P>
+            <P variant='bodyLgLink'>Large Link Paragraph</P>
+            <Link>Hello link text component</Link>
+            <Box backgroundColor='offSurfaceBackgroundDark' style={{height: 24}}>
+                <P variant='bodySm'>Small paragraph in box</P>
+            </Box>
+        </Screen>
+    )
+}
 
+/*
+const SetupSplash = () => {
+    
     const {loading, authState, user, setLoading, getUserService, getGoalService } = useGlobalContext();
     const { persistNewUser, setUser } = getUserService();
     const { persistGoals } = getGoalService();
 
-    /* Connect account and redirect related logic */
+    // Connect account and redirect related logic
     const router = useRouter();
 
     const handleNavigateBackFromConnectAccount = async () => {
@@ -45,7 +67,7 @@ const SetupSplash = () => {
         setLoading(false);
     }, []) 
 
-    /* User related logic */
+    // User related logic
     const [usersName, setUsersName] = useState<string>(user?.nickname ?? '');
     const handleUserNameInput = (name: string) => {
         setUsersName(name);
@@ -71,7 +93,7 @@ const SetupSplash = () => {
         setUser(updatedUser);
     }
 
-    /* Goal Related logic */
+    // Goal Related logic
     const [savingsGoal, setSavingsGoal] = useState<GoalSetup>({
         selected: false,
         name: '',
@@ -121,7 +143,7 @@ const SetupSplash = () => {
         });
     }
 
-    /* User Persistence Process */
+    //User Persistence Process
     //Step 1. Persist the user from the database, set the global users id
     const handleStartUserPersistenceProcess = async (event: GestureResponderEvent) => {
         event.stopPropagation();
@@ -343,4 +365,5 @@ const styles = StyleSheet.create({
     }
 })
 
+*/
 export default SetupSplash;
